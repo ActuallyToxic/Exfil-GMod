@@ -1,0 +1,42 @@
+# Exfil for Garry's Mod
+
+An original extraction shooter gamemode for Garry's Mod: pick a loadout in the hideout,
+deploy with your squad, loot the map, fight raider NPCs, patch each other up with a
+body-part medical system, and reach an extract before the timer runs out.
+
+Sister project of the standalone Godot game: https://github.com/ActuallyToxic/Exfil
+
+## Install
+
+Copy (or link) the `exfil` folder into `garrysmod/gamemodes/`, so you have
+`garrysmod/gamemodes/exfil/exfil.txt`. Start GMod, choose **Exfil** as the gamemode,
+pick a map (gm_construct works; maps with a navmesh spread loot best) and start.
+For co-op, start a multiplayer game; friends join through Steam.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| F1 | Hideout: squad, loadout, trader, stash |
+| E | Pick up loot |
+| H | Treatment menu (look at a squadmate to treat them) |
+| G twice | Give up while unconscious |
+
+## Features
+
+- Hideout with stash, trader and loadout; gear taken into a raid is lost on death
+- Body-part medical: wounds, bleeding, blood loss, fractures, pain, unconsciousness;
+  bandage, tourniquet, splint, morphine, epinephrine, blood bag, surgical kit
+- GMod's built-in guns; Workshop guns can be added with `EXFIL.AddWeapon` (see `sh_items.lua`)
+- Raider NPCs, random loot, extraction zones, raid timer, per-player progress saved on the server
+
+## Settings
+
+Raid length, raider count and friendly fire are in GMod's New Game menu.
+Everything else is in `exfil/gamemode/sh_config.lua`.
+
+## Self-test
+
+Run `exfil_selftest` in the server console (host or superadmin). It runs a whole raid,
+loot pickup, the medical system and extraction, prints `EXFIL-TEST` lines, and restores
+your profile afterwards.

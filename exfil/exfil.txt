@@ -1,0 +1,37 @@
+"exfil"
+{
+	"base"			"base"
+	"title"			"Exfil"
+	"category"		"pvp"
+	"menusystem"	"1"
+	"maps"			""
+	"workshopid"	""
+
+	"settings"
+	{
+		1
+		{
+			"name"		"exfil_raid_minutes"
+			"text"		"Raid length (minutes)"
+			"help"		"How long a raid lasts before everyone left inside is missing in action."
+			"type"		"Numeric"
+			"default"	"15"
+		}
+		2
+		{
+			"name"		"exfil_raiders"
+			"text"		"Raider NPCs per raid"
+			"help"		"How many hostile NPCs spawn each raid."
+			"type"		"Numeric"
+			"default"	"10"
+		}
+		3
+		{
+			"name"		"exfil_friendly_fire"
+			"text"		"Friendly fire"
+			"help"		"Can squadmates hurt each other?"
+			"type"		"CheckBox"
+			"default"	"1"
+		}
+	}
+}
