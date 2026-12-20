@@ -126,9 +126,14 @@ local function BuildLeft(parent)
 	if not any then Empty(parent, "No medical supplies.") end
 end
 
+-- Sends the item id too, so a click on a slot the screen hasn't redrawn yet
+-- can't drop a different item that has moved into it.
 local function Drop(index)
+	local id = ((EXFIL.Inv or {}).backpack or {})[index]
+	if not id then return end
 	net.Start("exfil_drop")
 	net.WriteUInt(index, 8)
+	net.WriteString(id)
 	net.SendToServer()
 end
 

@@ -285,13 +285,15 @@ function EXFIL.PickUp(ply, ent)
 end
 
 -- Drops one backpack item on the ground in front of the player.
-function EXFIL.DropFromBackpack(ply, index)
+-- If expected is given, the slot must still hold that item (the client's view may be stale).
+function EXFIL.DropFromBackpack(ply, index, expected)
 	if not EXFIL.InRaid(ply) or not ply.ExfilRaid then return false end
 	local s = ply.ExfilMed
 	if not s or not s.conscious then return false end
 	local pack = ply.ExfilRaid.backpack
 	local id = pack[index]
 	if not id then return false end
+	if expected and id ~= expected then return false end
 	table.remove(pack, index)
 	local fwd = ply:GetAimVector()
 	fwd.z = 0

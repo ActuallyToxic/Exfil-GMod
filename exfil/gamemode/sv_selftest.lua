@@ -61,6 +61,11 @@ function EXFIL.SelfTest()
 	check(EXFIL.DropFromBackpack(ply, packBefore), "dropped an item from the backpack")
 	check(#ply.ExfilRaid.backpack == packBefore - 1 and Count("exfil_loot") == lootBefore + 1, "dropped item is on the ground")
 	check(not EXFIL.DropFromBackpack(ply, 99), "dropping an empty slot does nothing")
+	table.insert(ply.ExfilRaid.backpack, 1, "circuit")
+	local packNow = #ply.ExfilRaid.backpack
+	check(not EXFIL.DropFromBackpack(ply, 1, "not_this_item") and #ply.ExfilRaid.backpack == packNow,
+		"a stale drop (slot holds a different item) does nothing")
+	check(EXFIL.DropFromBackpack(ply, 1, "circuit"), "a drop naming the right item works")
 
 	-- Medical: leg wound, bleeding, bandage
 	local s = ply.ExfilMed
