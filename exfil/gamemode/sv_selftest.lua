@@ -55,6 +55,13 @@ function EXFIL.SelfTest()
 	hook.GetTable().KeyPress.exfil_pickup(ply, IN_USE)
 	check(table.HasValue(ply.ExfilRaid.backpack, "circuit") and front.ExfilTaken == true, "E key picks it up")
 
+	-- Inventory screen: dropping a backpack item puts it back on the ground.
+	local packBefore = #ply.ExfilRaid.backpack
+	local lootBefore = Count("exfil_loot")
+	check(EXFIL.DropFromBackpack(ply, packBefore), "dropped an item from the backpack")
+	check(#ply.ExfilRaid.backpack == packBefore - 1 and Count("exfil_loot") == lootBefore + 1, "dropped item is on the ground")
+	check(not EXFIL.DropFromBackpack(ply, 99), "dropping an empty slot does nothing")
+
 	-- Medical: leg wound, bleeding, bandage
 	local s = ply.ExfilMed
 	M.Hit(ply, "l_leg", 26)

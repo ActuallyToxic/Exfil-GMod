@@ -4,6 +4,8 @@ include("shared.lua")
 include("cl_hud.lua")
 include("cl_menu.lua")
 include("cl_medmenu.lua")
+include("cl_inventory.lua")
+include("cl_keys.lua")
 
 EXFIL.Profile = EXFIL.Profile or nil
 EXFIL.Inv = EXFIL.Inv or { backpack = {}, meds = {} }
@@ -86,52 +88,4 @@ hook.Add("Think", "exfil_state_watch", function()
 	end
 end)
 
--- Keys: F1 hideout menu, H treatment menu, G (twice) give up while unconscious.
--- F1 is handled in the Think hook below; swallow the bind so nothing else reacts to it.
-hook.Add("PlayerBindPress", "exfil_binds", function(ply, bind, pressed)
-	if bind == "gm_showhelp" then return true end
-end)
-
-local keyWas = {}
-local giveUpArmed = 0
-
--- True while the player is typing into a text box (don't treat letters as hotkeys).
-local function Typing()
-	local focus = vgui.GetKeyboardFocus()
-	return IsValid(focus) and focus:GetClassName() == "TextEntry"
-end
-
-hook.Add("Think", "exfil_keys", function()
-	local function pressed(key)
-		local down = input.IsKeyDown(key)
-		local was = keyWas[key]
-		keyWas[key] = down
-		return down and not was
-	end
-	local f1, h, g = pressed(KEY_F1), pressed(KEY_H), pressed(KEY_G)
-	if gui.IsGameUIVisible() or gui.IsConsoleVisible() or Typing() then return end
-	-- Checked here rather than through the F1 bind: an open menu swallows binds,
-	-- which left the menu (and the mouse) stuck open.
-	if f1 then EXFIL.ToggleMenu() end
-	if h then EXFIL.ToggleMedMenu() end
-	if not g then return end
-	local v = EXFIL.MyView()
-	if EXFIL.InRaid(LocalPlayer()) and v and not v.conscious and not v.dead then
-		if CurTime() < giveUpArmed then
-			net.Start("exfil_giveup")
-			net.SendToServer()
-		else
-			giveUpArmed = CurTime() + 3
-			EXFIL.AddNote("Press G again to give up.")
-		end
-	end
-end)
-
--- Esc closes an open Exfil menu instead of opening GMod's pause menu.
-hook.Add("OnPauseMenuShow", "exfil_esc_closes_menus", function()
-	if EXFIL.MenuOpen() or EXFIL.MedMenuOpen() then
-		EXFIL.CloseMenu()
-		EXFIL.CloseMedMenu()
-		return false
-	end
-end)
+-- Keys are handled in cl_keys.lua (rebindable).

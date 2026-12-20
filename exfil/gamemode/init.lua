@@ -8,6 +8,8 @@ AddCSLuaFile("sh_medical.lua")
 AddCSLuaFile("cl_hud.lua")
 AddCSLuaFile("cl_menu.lua")
 AddCSLuaFile("cl_medmenu.lua")
+AddCSLuaFile("cl_inventory.lua")
+AddCSLuaFile("cl_keys.lua")
 
 include("shared.lua")
 include("sv_data.lua")
@@ -113,7 +115,7 @@ function GM:PlayerUse(ply, ent)
 	return not (s and not s.conscious)
 end
 
--- F1 opens the hideout menu (handled on the client).
+-- The hideout menu key is handled on the client (cl_keys.lua).
 function GM:ShowHelp(ply) end
 
 -- ---------- damage ----------

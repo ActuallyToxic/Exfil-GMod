@@ -4,7 +4,7 @@ for _, name in ipairs({
 	"exfil_profile", "exfil_inv", "exfil_medviews", "exfil_action", "exfil_notify",
 	"exfil_lobby", "exfil_result",
 	"exfil_buy", "exfil_sell", "exfil_sellloot", "exfil_loadout", "exfil_ready",
-	"exfil_deploy", "exfil_treat", "exfil_giveup", "exfil_requestprofile",
+	"exfil_deploy", "exfil_treat", "exfil_giveup", "exfil_requestprofile", "exfil_drop",
 }) do
 	util.AddNetworkString(name)
 end
@@ -186,6 +186,12 @@ net.Receive("exfil_treat", function(_, ply)
 	local target, item, part = net.ReadEntity(), net.ReadString(), net.ReadString()
 	if Throttle(ply, "treat", 0.3) then return end
 	EXFIL.Med.StartTreatment(ply, target, item, part)
+end)
+
+net.Receive("exfil_drop", function(_, ply)
+	local index = net.ReadUInt(8)
+	if Throttle(ply, "drop", 0.2) then return end
+	EXFIL.DropFromBackpack(ply, index)
 end)
 
 net.Receive("exfil_giveup", function(_, ply)

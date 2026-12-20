@@ -17,10 +17,14 @@ For co-op, start a multiplayer game; friends join through Steam.
 
 | Key | Action |
 | --- | --- |
-| F1 | Hideout: squad, loadout, trader, stash |
-| E | Pick up loot |
+| F1 | Hideout: squad, loadout, trader, stash, controls |
+| I | Inventory: guns, ammo, meds, backpack (drop items here). In the hideout it opens the stash |
+| E | Pick up loot (GMod's Use key) |
 | H | Treatment menu (look at a squadmate to treat them) |
 | G twice | Give up while unconscious |
+
+Every key except Use can be changed in the hideout menu's **Controls** tab (or with
+`exfil_keys` in the console). Your keys are saved on your PC.
 
 ## Features
 
