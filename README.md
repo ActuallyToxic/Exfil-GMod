@@ -26,6 +26,16 @@ For co-op, start a multiplayer game; friends join through Steam.
 Every key except Use can be changed in the hideout menu's **Controls** tab (or with
 `exfil_keys` in the console). Your keys are saved on your PC.
 
+## Sandstorm weapons (optional dependency)
+
+Exfil supports the [Sandstorm SWEPs - Vanilla Weapons](https://steamcommunity.com/workshop/filedetails/?id=3833232548)
+collection: the SWEP Base plus the assault rifle, pistol, shotgun, LMG and SMG packs (about 4.4 GB).
+Subscribe to all six items on the server (the host's GMod for a listen server) and their 64 guns appear
+in the trader, in loadouts and as raid loot, using Exfil's existing ammo boxes. Joining players download
+the packs automatically (a dedicated server can load them with `+host_workshop_collection 3833232548`).
+Without them the gamemode uses GMod's built-in guns as before.
+The gun list, prices and loot chances are in `exfil/gamemode/sh_sandswep.lua`.
+
 ## Features
 
 - Hideout with stash, trader and loadout; gear taken into a raid is lost on death
