@@ -1,0 +1,35 @@
+# Merges every pull request into main automatically, as soon as it's opened
+# or updated. Drafts are skipped until they're marked ready.
+#
+# pull_request_target runs this file from main, never the pull request's own
+# copy, and nothing here checks out or runs the pull request's code, so a
+# pull request can't change what this job does or read the token.
+#
+# To turn auto-merge off, delete this file (or disable the workflow on
+# GitHub under Actions -> Auto-merge pull requests -> ... -> Disable).
+
+name: Auto-merge pull requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR" --merge
