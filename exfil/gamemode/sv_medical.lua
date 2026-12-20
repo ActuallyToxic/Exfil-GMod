@@ -81,7 +81,10 @@ function M.View(s)
 	local parts = {}
 	for _, p in ipairs(M.PARTS) do
 		local blocked = M.LIMB[p] and s.tq[p]
+		local bleed = 0
+		for _, w in ipairs(s.wounds[p]) do bleed = bleed + w.bleed end
 		parts[p] = {
+			bleed = blocked and 0 or math.Round(bleed, 4),
 			dmg = math.Round(s.damage[p], 1),
 			wounds = #s.wounds[p],
 			bleeding = #s.wounds[p] > 0 and not blocked,
