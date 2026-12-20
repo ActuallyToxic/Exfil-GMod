@@ -4,6 +4,8 @@ include("shared.lua")
 include("cl_hud.lua")
 include("cl_menu.lua")
 include("cl_medmenu.lua")
+include("cl_inventory.lua")
+include("cl_keys.lua")
 
 EXFIL.Profile = EXFIL.Profile or nil
 EXFIL.Inv = EXFIL.Inv or { backpack = {}, meds = {} }
@@ -86,36 +88,4 @@ hook.Add("Think", "exfil_state_watch", function()
 	end
 end)
 
--- Keys: F1 hideout menu, H treatment menu, G (twice) give up while unconscious.
-hook.Add("PlayerBindPress", "exfil_binds", function(ply, bind, pressed)
-	if not pressed then return end
-	if bind == "gm_showhelp" then
-		EXFIL.ToggleMenu()
-		return true
-	end
-end)
-
-local keyWas = {}
-local giveUpArmed = 0
-hook.Add("Think", "exfil_keys", function()
-	if gui.IsGameUIVisible() or vgui.GetKeyboardFocus() or gui.IsConsoleVisible() then return end
-	local function pressed(key)
-		local down = input.IsKeyDown(key)
-		local was = keyWas[key]
-		keyWas[key] = down
-		return down and not was
-	end
-	if pressed(KEY_H) then EXFIL.ToggleMedMenu() end
-	if pressed(KEY_G) then
-		local v = EXFIL.MyView()
-		if EXFIL.InRaid(LocalPlayer()) and v and not v.conscious and not v.dead then
-			if CurTime() < giveUpArmed then
-				net.Start("exfil_giveup")
-				net.SendToServer()
-			else
-				giveUpArmed = CurTime() + 3
-				EXFIL.AddNote("Press G again to give up.")
-			end
-		end
-	end
-end)
+-- Keys are handled in cl_keys.lua (rebindable).

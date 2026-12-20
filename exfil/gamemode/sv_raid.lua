@@ -284,6 +284,30 @@ function EXFIL.PickUp(ply, ent)
 	EXFIL.SendInventory(ply)
 end
 
+-- Drops one backpack item on the ground in front of the player.
+function EXFIL.DropFromBackpack(ply, index)
+	if not EXFIL.InRaid(ply) or not ply.ExfilRaid then return false end
+	local s = ply.ExfilMed
+	if not s or not s.conscious then return false end
+	local pack = ply.ExfilRaid.backpack
+	local id = pack[index]
+	if not id then return false end
+	table.remove(pack, index)
+	local fwd = ply:GetAimVector()
+	fwd.z = 0
+	fwd:Normalize()
+	local start = ply:GetPos() + Vector(0, 0, 40)
+	local tr = util.TraceLine({ start = start, endpos = start + fwd * 50, filter = ply, mask = MASK_SOLID })
+	local ent = EXFIL.SpawnLoot(id, tr.HitPos - fwd * 10)
+	if IsValid(ent) then
+		local phys = ent:GetPhysicsObject()
+		if IsValid(phys) then phys:SetVelocity(fwd * 60) end
+	end
+	EXFIL.Notify(ply, "Dropped " .. EXFIL.ItemName(id))
+	EXFIL.SendInventory(ply)
+	return true
+end
+
 -- Everything a player is carrying, as item ids.
 local function CarriedItems(ply)
 	local items = {}

@@ -1,4 +1,4 @@
--- Treatment menu (H). Treats yourself, or the squadmate / unconscious body you're looking at.
+-- Treatment menu (H by default). Treats yourself, or the squadmate / unconscious body you're looking at.
 
 local M = EXFIL.Med
 local frame

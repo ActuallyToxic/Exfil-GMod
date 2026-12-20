@@ -119,14 +119,14 @@ local function LookPrompt()
 	local ent = tr.Entity
 	if not IsValid(ent) or tr.HitPos:DistToSqr(ply:GetShootPos()) > 140 * 140 then return end
 	if ent:GetClass() == "exfil_loot" then
-		return "[E] Take " .. ent:GetItem().name
+		return "[" .. string.upper(input.LookupBinding("+use") or "E") .. "] Take " .. ent:GetItem().name
 	end
 	local patient = ent
 	if ent:GetClass() == "prop_ragdoll" then patient = ent:GetNW2Entity("exfil_owner") end
 	if IsValid(patient) and patient:IsPlayer() and patient ~= ply then
 		local v = EXFIL.MedViews[patient:EntIndex()]
 		local state = (v and not v.conscious) and "  (UNCONSCIOUS)" or ""
-		return "[H] Treat " .. patient:Nick() .. state
+		return "[" .. EXFIL.KeyName("treat") .. "] Treat " .. patient:Nick() .. state
 	end
 end
 
@@ -169,7 +169,7 @@ function GM:HUDPaint()
 
 	if state == EXFIL.STATE_LOBBY then
 		Text("HIDEOUT", "ExfilBig", ScrW() / 2, 30, Color(255, 210, 120), TEXT_ALIGN_CENTER)
-		Text("Press F1 for your stash, the trader and your loadout", "ExfilSmall", ScrW() / 2, 76, color_white, TEXT_ALIGN_CENTER)
+		Text("Press " .. EXFIL.KeyName("hideout") .. " for your stash, the trader, your loadout and controls", "ExfilSmall", ScrW() / 2, 76, color_white, TEXT_ALIGN_CENTER)
 		return
 	end
 
@@ -187,7 +187,7 @@ function GM:HUDPaint()
 			Text("UNCONSCIOUS", "ExfilBig", ScrW() / 2, ScrH() / 2 - 80, Color(255, 80, 80), TEXT_ALIGN_CENTER)
 			Text(string.format("Blood %.1f L", view.blood), "ExfilMid", ScrW() / 2, ScrH() / 2 - 20, color_white, TEXT_ALIGN_CENTER)
 			Text("A squadmate can bandage you and wake you with epinephrine.", "ExfilSmall", ScrW() / 2, ScrH() / 2 + 20, color_white, TEXT_ALIGN_CENTER)
-			Text("You may come round on your own if you stop bleeding.  Press G twice to give up.", "ExfilSmall", ScrW() / 2, ScrH() / 2 + 46, Color(200, 200, 200), TEXT_ALIGN_CENTER)
+			Text("You may come round on your own if you stop bleeding.  Press " .. EXFIL.KeyName("giveup") .. " twice to give up.", "ExfilSmall", ScrW() / 2, ScrH() / 2 + 46, Color(200, 200, 200), TEXT_ALIGN_CENTER)
 			DrawMedical(view)
 			return
 		end

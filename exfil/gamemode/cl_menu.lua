@@ -1,4 +1,4 @@
--- Hideout menu (F1): squad and deploy, stash, trader, loadout.
+-- Hideout menu (F1 by default): squad and deploy, stash, trader, loadout, controls.
 
 local frame, sheet
 local cfg = EXFIL.Config
@@ -56,8 +56,11 @@ local function BuildHideout(parent)
 	Label(left, "Pick your gear in Loadout. Everything you take into a raid is at risk: die and it's gone. "
 		.. "Reach a green extract beam to bring it all home, plus whatever you looted. Sell loot to the trader, buy better gear, repeat.")
 	Label(left, "Controls", "ExfilMid")
-	Label(left, "E  pick up loot      H  treatment menu (look at a squadmate to treat them)\n"
-		.. "F1  this menu      G twice  give up while unconscious")
+	local use = string.upper(input.LookupBinding("+use") or "E")
+	Label(left, use .. "  pick up loot      " .. EXFIL.KeyName("inventory") .. "  inventory\n"
+		.. EXFIL.KeyName("treat") .. "  treatment menu (look at a squadmate to treat them)\n"
+		.. EXFIL.KeyName("hideout") .. "  this menu      " .. EXFIL.KeyName("giveup") .. " twice  give up while unconscious\n"
+		.. "Change keys in the Controls tab.")
 
 	local right = vgui.Create("DPanel", p)
 	right:Dock(FILL)
@@ -276,6 +279,7 @@ function EXFIL.OpenMenu(tab)
 	sheet:AddSheet("Loadout", BuildLoadout(sheet), "icon16/bomb.png")
 	sheet:AddSheet("Trader", BuildTrader(sheet), "icon16/money.png")
 	sheet:AddSheet("Stash", BuildStash(sheet), "icon16/box.png")
+	sheet:AddSheet("Controls", EXFIL.BuildKeysPanel(sheet), "icon16/keyboard.png")
 	if tab then sheet:SwitchToName(tab) end
 end
 
