@@ -137,13 +137,24 @@ local function Drop(index)
 	net.SendToServer()
 end
 
+local function UseItem(index)
+	local id = ((EXFIL.Inv or {}).backpack or {})[index]
+	if not id then return end
+	net.Start("exfil_useitem")
+	net.WriteUInt(index, 8)
+	net.WriteString(id)
+	net.SendToServer()
+end
+
+local useLabel = { ammo = "Load into reserve ammo", med = "Move to med pouch", weapon = "Equip (swaps with the gun you hold)" }
+
 local function BuildBackpack(parent, info)
 	local inv = EXFIL.Inv or {}
 	local pack = inv.backpack or {}
 	local total = 0
 	for _, id in ipairs(pack) do total = total + EXFIL.SellValue(id) end
 
-	Header(parent, string.format("Backpack  %d / %d", #pack, cfg.BackpackSlots))
+	Header(parent, string.format("Backpack  %d / %d slots", EXFIL.PackUsed(pack), cfg.BackpackSlots))
 
 	local grid = vgui.Create("DPanel", parent)
 	grid:Dock(TOP)
@@ -152,8 +163,15 @@ local function BuildBackpack(parent, info)
 	grid:SetTall(rows * (SLOT + GAP))
 	grid.Paint = nil
 
+	-- Lay items out in order; a long gun fills 3 cells in a row.
+	local cells = {}
+	for index, id in ipairs(pack) do
+		for part = 1, EXFIL.ItemSlots(id) do cells[#cells + 1] = { index = index, id = id, part = part } end
+	end
+
 	for i = 1, cfg.BackpackSlots do
-		local id = pack[i]
+		local cell = cells[i]
+		local id = cell and cell.id
 		local it = id and EXFIL.Items[id]
 		local slot = vgui.Create("DButton", grid)
 		slot:SetSize(SLOT, SLOT)
@@ -170,19 +188,26 @@ local function BuildBackpack(parent, info)
 			end
 			local col = typeColors[it.type] or color_white
 			draw.RoundedBox(0, 0, h - 4, w, 4, col)
+			if cell.part > 1 then return end   -- the rest of a long gun: just its colour bar
 			draw.DrawText(string.Replace(it.name, " ", "\n"), "ExfilTiny", w / 2, 8, color_white, TEXT_ALIGN_CENTER)
 			draw.SimpleText("$" .. EXFIL.SellValue(id), "ExfilTiny", w / 2, h - 8, Color(255, 220, 120), TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
 		end
 		if it then
+			local index = cell.index
 			slot.OnCursorEntered = function()
-				info:SetText(string.format("%s  -  sells for $%d.   Right-click (or click) to drop it.", it.name, EXFIL.SellValue(id)))
+				local use = useLabel[it.type]
+				info:SetText(string.format("%s  -  worth $%d.   %sRight-click to drop.", it.name, EXFIL.SellValue(id),
+					use and ("Click to " .. string.lower(string.sub(use, 1, 1)) .. string.sub(use, 2) .. ".  ") or ""))
 			end
 			slot.DoClick = function()
 				local menu = DermaMenu()
-				menu:AddOption("Drop " .. it.name, function() Drop(i) end):SetIcon("icon16/arrow_down.png")
+				if useLabel[it.type] then
+					menu:AddOption(useLabel[it.type], function() UseItem(index) end):SetIcon("icon16/accept.png")
+				end
+				menu:AddOption("Drop " .. it.name, function() Drop(index) end):SetIcon("icon16/arrow_down.png")
 				menu:Open()
 			end
-			slot.DoRightClick = function() Drop(i) end
+			slot.DoRightClick = function() Drop(index) end
 		end
 	end
 
@@ -191,7 +216,7 @@ local function BuildBackpack(parent, info)
 	sum:DockMargin(8, 6, 8, 2)
 	sum:SetFont("ExfilSmall")
 	sum:SetTextColor(Color(255, 220, 120))
-	sum:SetText("Backpack worth $" .. total .. " at the trader")
+	sum:SetText("Backpack worth about $" .. total .. " at the traders")
 	sum:SizeToContentsY()
 end
 

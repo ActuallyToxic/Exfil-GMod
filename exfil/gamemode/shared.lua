@@ -14,6 +14,8 @@ EXFIL.STATE_ENDING = 2
 
 include("sh_config.lua")
 include("sh_items.lua")
+include("sh_sandswep.lua")
+include("sh_traders.lua")
 include("sh_medical.lua")
 
 function EXFIL.GetState()

@@ -89,12 +89,15 @@ local function SpawnRaider(pos)
 	if not IsValid(npc) then return end
 	npc:SetPos(pos + Vector(0, 0, 8))
 	npc:SetAngles(Angle(0, math.random(0, 359), 0))
-	npc:SetKeyValue("additionalequipment", cfg.NPCWeapons[math.random(#cfg.NPCWeapons)])
+	local gun = cfg.NPCWeapons[math.random(#cfg.NPCWeapons)]
+	npc:SetKeyValue("additionalequipment", gun)
+	npc:SetKeyValue("spawnflags", tostring(SF_NPC_NO_WEAPON_DROP))   -- they drop an Exfil item instead
 	npc:SetKeyValue("NumGrenades", tostring(cfg.NPCGrenades))
 	npc:Spawn()
 	npc:Activate()
 	npc:SetCurrentWeaponProficiency(WEAPON_PROFICIENCY_AVERAGE)
 	npc.ExfilRaider = true
+	npc.ExfilGun = gun
 	return npc
 end
 
@@ -171,6 +174,7 @@ function EXFIL.Deploy(ply, index)
 		local k = math.min(n, D.StashCount(prof, id))
 		if k > 0 then D.StashAdd(prof, id, -k) raid.meds[id] = k end
 	end
+	EXFIL.RecoverSaturation(prof)
 	prof.raids = (prof.raids or 0) + 1
 	D.Save(ply)   -- saved now, so quitting mid-raid can't duplicate gear
 
@@ -196,32 +200,87 @@ function EXFIL.Deploy(ply, index)
 	EXFIL.Notify(ply, "Deployed. Your kit is at risk: die and it's gone.")
 end
 
+-- ---------- guns ----------
+-- Sandstorm SWEPs keep spare magazines on the gun itself: a new one starts with free full
+-- mags, and it moves the owner's reserve ammo of its type into its mags whenever it can.
+-- These helpers make those guns follow Exfil's rule that every round comes from a box.
+
+-- Spare rounds a gun holds outside its loaded magazine (0 for normal guns).
+function EXFIL.SpareRounds(wep)
+	return (IsValid(wep) and wep.IsSandSwep and wep.GetSpareRounds) and wep:GetSpareRounds() or 0
+end
+
+-- Player:Give, allowed past PlayerCanPickupWeapon (which blocks guns lying on the map).
+local function Give(ply, cls, noAmmo)
+	ply.ExfilGiving = true
+	local wep = ply:Give(cls, noAmmo)
+	ply.ExfilGiving = nil
+	return wep
+end
+
+-- Gives a gun with no free ammo; the player's reserve ammo is left as it was.
+function EXFIL.GiveGun(ply, cls)
+	local sw = weapons.Get(cls)
+	if not (sw and sw.IsSandSwep) then return Give(ply, cls, true) end
+	-- Hold back reserve ammo so the gun can't swallow it while it still has its free mags.
+	local ammo = sw.Primary and sw.Primary.Ammo
+	local had = ammo and ply:GetAmmoCount(ammo) or 0
+	if had > 0 then ply:SetAmmo(0, ammo) end
+	local wep = Give(ply, cls, true)
+	if had > 0 then ply:SetAmmo(had, ammo) end
+	if IsValid(wep) and wep.SetMags then
+		wep:SetMags({})
+		wep:SetClip1(0)
+	end
+	return wep
+end
+
+-- Fills an empty gun's magazine from the player's reserve ammo.
+function EXFIL.LoadGun(ply, wep)
+	if not IsValid(wep) then return end
+	if wep.IsSandSwep and wep.SetMags then
+		wep:AbsorbReserveAmmo()   -- reserve ammo becomes spare mags
+		local mags = table.Copy(wep:GetMags())
+		if #mags == 0 then return end
+		if wep:PoolsAmmo() then
+			local load = math.min(wep:GetMagSize(), mags[1])
+			wep:SetClip1(load)
+			wep:SetMags({ mags[1] - load })
+		else
+			wep:SetClip1(table.remove(mags, 1))
+			wep:SetMags(mags)
+		end
+		return
+	end
+	local maxClip = wep:GetMaxClip1()
+	local ammoType = wep:GetPrimaryAmmoType()
+	if maxClip > 0 and ammoType >= 0 then
+		local load = math.min(maxClip, ply:GetAmmoCount(ammoType))
+		wep:SetClip1(load)
+		ply:RemoveAmmo(load, ammoType)
+	end
+end
+
 -- Called from PlayerLoadout while in a raid.
 function EXFIL.GiveRaidLoadout(ply)
 	local raid = ply.ExfilRaid
 	ply:StripWeapons()
 	ply:StripAmmo()
-	ply:Give("weapon_crowbar")
+	Give(ply, "weapon_crowbar")
+	local guns, first = {}, nil
+	for _, cls in ipairs(raid.weapons) do
+		local wep = EXFIL.GiveGun(ply, cls)
+		if IsValid(wep) then
+			guns[#guns + 1] = wep
+			first = first or cls
+		end
+	end
 	for id, n in pairs(raid.ammo) do
 		local it = EXFIL.Items[id]
 		ply:GiveAmmo(it.amount * n, it.ammo, true)
 	end
 	raid.ammo = {}   -- now held as normal GMod ammo
-	local first
-	for _, cls in ipairs(raid.weapons) do
-		local wep = ply:Give(cls, true)
-		if IsValid(wep) then
-			-- Load the magazine from reserve ammo.
-			local maxClip = wep:GetMaxClip1()
-			local ammoType = wep:GetPrimaryAmmoType()
-			if maxClip > 0 and ammoType >= 0 then
-				local load = math.min(maxClip, ply:GetAmmoCount(ammoType))
-				wep:SetClip1(load)
-				ply:RemoveAmmo(load, ammoType)
-			end
-			first = first or cls
-		end
-	end
+	for _, wep in ipairs(guns) do EXFIL.LoadGun(ply, wep) end
 	if first then ply:SelectWeapon(first) end
 	M.ApplyEffects(ply)
 end
@@ -254,6 +313,25 @@ hook.Add("KeyPress", "exfil_pickup", function(ply, key)
 	if IsValid(loot) then EXFIL.PickUp(ply, loot) end
 end)
 
+-- The gun the player holds in a loadout slot (primary/secondary), if any.
+function EXFIL.HeldGun(ply, slot)
+	for _, w in ipairs(ply:GetWeapons()) do
+		local it = EXFIL.Items[w:GetClass()]
+		if it and it.type == "weapon" and it.slot == slot then return w end
+	end
+end
+
+-- Where a picked-up item goes: "hands", "pouch", "backpack", or nil if there's no room.
+local function Destination(ply, id)
+	local it = EXFIL.Items[id]
+	local raid = ply.ExfilRaid
+	if it.type == "weapon" and not IsValid(EXFIL.HeldGun(ply, it.slot)) and not ply:HasWeapon(id) then
+		return "hands"
+	end
+	if it.type == "med" and (raid.meds[id] or 0) < cfg.MaxMedsPerType then return "pouch" end
+	if EXFIL.PackUsed(raid.backpack) + EXFIL.ItemSlots(id) <= cfg.BackpackSlots then return "backpack" end
+end
+
 function EXFIL.PickUp(ply, ent)
 	if not IsValid(ent) or ent.ExfilTaken then return end
 	if not EXFIL.InRaid(ply) or not ply.ExfilRaid then return end
@@ -264,24 +342,74 @@ function EXFIL.PickUp(ply, ent)
 	if not it then ent:Remove() return end
 	local raid = ply.ExfilRaid
 
-	if it.type == "ammo" then
-		ply:GiveAmmo(it.amount, it.ammo)
-	elseif it.type == "med" then
+	local where = Destination(ply, id)
+	if not where then
+		local need = EXFIL.ItemSlots(id)
+		EXFIL.Notify(ply, "No room: " .. it.name .. " needs " .. need .. " backpack slot" .. (need > 1 and "s" or "")
+			.. " (" .. EXFIL.PackUsed(raid.backpack) .. " / " .. cfg.BackpackSlots .. " used)")
+		return
+	end
+	if where == "hands" then
+		EXFIL.LoadGun(ply, EXFIL.GiveGun(ply, id))
+	elseif where == "pouch" then
 		raid.meds[id] = (raid.meds[id] or 0) + 1
-	elseif it.type == "weapon" and not ply:HasWeapon(id) then
-		ply:Give(id, true)
 	else
-		if #raid.backpack >= cfg.BackpackSlots then
-			EXFIL.Notify(ply, "Backpack full (" .. cfg.BackpackSlots .. " slots)")
-			return
-		end
 		raid.backpack[#raid.backpack + 1] = id
 	end
 	ent.ExfilTaken = true
 	ent:EmitSound("items/itempickup.wav", 60)
 	ent:Remove()
-	EXFIL.Notify(ply, "Picked up " .. it.name)
+	EXFIL.Notify(ply, "Picked up " .. it.name .. (where == "backpack" and " (backpack)" or ""))
 	EXFIL.SendInventory(ply)
+end
+
+-- Uses a backpack item: an ammo box goes into reserve ammo, a med goes into the pouch,
+-- and a gun is swapped with the one held in that slot (which goes into the backpack).
+function EXFIL.UseFromBackpack(ply, index, expected)
+	if not EXFIL.InRaid(ply) or not ply.ExfilRaid then return false end
+	local s = ply.ExfilMed
+	if not s or not s.conscious then return false end
+	local raid = ply.ExfilRaid
+	local id = raid.backpack[index]
+	if not id or (expected and id ~= expected) then return false end
+	local it = EXFIL.Items[id]
+	if it.type == "ammo" then
+		table.remove(raid.backpack, index)
+		ply:GiveAmmo(it.amount, it.ammo)
+		EXFIL.Notify(ply, "Loaded " .. it.amount .. " rounds into your reserve")
+	elseif it.type == "med" then
+		if (raid.meds[id] or 0) >= cfg.MaxMedsPerType then
+			EXFIL.Notify(ply, "Your med pouch is full of " .. it.name .. "s")
+			return false
+		end
+		table.remove(raid.backpack, index)
+		raid.meds[id] = (raid.meds[id] or 0) + 1
+		EXFIL.Notify(ply, it.name .. " moved to your med pouch")
+	elseif it.type == "weapon" then
+		if ply:HasWeapon(id) then
+			EXFIL.Notify(ply, "You're already holding a " .. it.name)
+			return false
+		end
+		local held = EXFIL.HeldGun(ply, it.slot)
+		if IsValid(held) then
+			-- Unload the old gun's magazine and spare mags into reserve, then stow it.
+			local rounds = math.max(held:Clip1(), 0) + EXFIL.SpareRounds(held)
+			local ammoType = held:GetPrimaryAmmoType()
+			if rounds > 0 and ammoType >= 0 then ply:GiveAmmo(rounds, game.GetAmmoName(ammoType), true) end
+			raid.backpack[index] = held:GetClass()   -- same slot type, so it takes the same space
+			ply:StripWeapon(held:GetClass())
+		else
+			table.remove(raid.backpack, index)
+		end
+		local wep = EXFIL.GiveGun(ply, id)
+		EXFIL.LoadGun(ply, wep)
+		if IsValid(wep) then ply:SelectWeapon(id) end
+		EXFIL.Notify(ply, "Equipped " .. it.name)
+	else
+		return false
+	end
+	EXFIL.SendInventory(ply)
+	return true
 end
 
 -- Drops one backpack item on the ground in front of the player.
@@ -317,11 +445,11 @@ local function CarriedItems(ply)
 	local saved = ply.ExfilSaved
 	local weapons, ammo = {}, {}
 	if saved then
-		for _, w in ipairs(saved.weapons) do weapons[#weapons + 1] = { class = w.class, clip = w.clip } end
+		for _, w in ipairs(saved.weapons) do weapons[#weapons + 1] = { class = w.class, clip = w.clip, spare = w.spare } end
 		ammo = table.Copy(saved.ammo)
 	else
 		for _, w in ipairs(ply:GetWeapons()) do
-			weapons[#weapons + 1] = { class = w:GetClass(), clip = w:Clip1(), ammoType = w:GetPrimaryAmmoType() }
+			weapons[#weapons + 1] = { class = w:GetClass(), clip = w:Clip1(), spare = EXFIL.SpareRounds(w) }
 		end
 		for _, it in pairs(EXFIL.Items) do
 			if it.type == "ammo" then ammo[it.ammo] = ply:GetAmmoCount(it.ammo) end
@@ -331,10 +459,11 @@ local function CarriedItems(ply)
 		local it = EXFIL.Items[w.class]
 		if it and it.type == "weapon" then
 			items[#items + 1] = w.class
-			-- Unload the magazine back into reserve ammo.
-			if it.ammoItem and w.clip and w.clip > 0 then
+			-- Unload the magazine (and any spare mags the gun holds) back into reserve ammo.
+			local rounds = math.max(w.clip or 0, 0) + (w.spare or 0)
+			if it.ammoItem and rounds > 0 then
 				local ammoName = EXFIL.Items[it.ammoItem].ammo
-				ammo[ammoName] = (ammo[ammoName] or 0) + w.clip
+				ammo[ammoName] = (ammo[ammoName] or 0) + rounds
 			end
 		end
 	end
@@ -451,6 +580,7 @@ function EXFIL.BackToLobby()
 		ply:SetNW2Bool("exfil_inraid", false)
 		ply:UnSpectate()
 		ply:Spawn()
+		EXFIL.CheckSalvage(ply)
 		EXFIL.SendProfile(ply)
 	end
 	EXFIL.BroadcastLobby()
