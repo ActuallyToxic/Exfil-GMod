@@ -88,7 +88,7 @@ if not EXFIL.SandstormLoaded then return end
 local count = 0
 for _, g in ipairs(GUNS) do
 	if Installed(g[1]) then
-		EXFIL.AddWeapon(g[1], { name = g[2], slot = g[3], ammoItem = g[4], price = g[5], weight = g[6], model = g[7] })
+		EXFIL.AddWeapon(g[1], { name = g[2], slot = g[3], ammoItem = g[4], price = g[5], weight = g[6] * 0.6, model = g[7] })
 		count = count + 1
 	end
 end

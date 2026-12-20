@@ -4,7 +4,7 @@ for _, name in ipairs({
 	"exfil_profile", "exfil_inv", "exfil_medviews", "exfil_action", "exfil_notify",
 	"exfil_lobby", "exfil_result",
 	"exfil_buy", "exfil_sell", "exfil_sellloot", "exfil_loadout", "exfil_ready",
-	"exfil_deploy", "exfil_treat", "exfil_giveup", "exfil_requestprofile", "exfil_drop",
+	"exfil_deploy", "exfil_treat", "exfil_giveup", "exfil_requestprofile", "exfil_drop", "exfil_useitem",
 }) do
 	util.AddNetworkString(name)
 end
@@ -23,6 +23,7 @@ end
 
 function EXFIL.SendProfile(ply)
 	if not IsValid(ply) or ply:IsBot() then return end
+	if EXFIL.MagpieStock then EXFIL.MagpieStock(D.Get(ply)) end
 	net.Start("exfil_profile")
 	net.WriteTable(D.Get(ply))
 	net.Send(ply)
@@ -84,30 +85,21 @@ net.Receive("exfil_requestprofile", function(_, ply)
 end)
 
 net.Receive("exfil_buy", function(_, ply)
-	local id, n = net.ReadString(), math.Clamp(net.ReadUInt(8), 1, 50)
+	local tid, id, n = net.ReadString(), net.ReadString(), math.Clamp(net.ReadUInt(8), 1, 50)
 	if Throttle(ply, "trade", 0.1) or not InLobby(ply) then return end
-	local it = EXFIL.Items[id]
-	if not it or not it.price then return end
-	local prof = D.Get(ply)
-	local cost = it.price * n
-	if prof.money < cost then
-		EXFIL.Notify(ply, "Not enough money")
-		return
-	end
-	prof.money = prof.money - cost
-	D.StashAdd(prof, id, n)
+	local ok, why = EXFIL.BuyFrom(ply, tid, id, n)
+	if not ok then EXFIL.Notify(ply, why) return end
 	D.Save(ply)
 	EXFIL.SendProfile(ply)
 end)
 
+-- An empty trader id sells each one to whoever pays most.
 net.Receive("exfil_sell", function(_, ply)
-	local id, n = net.ReadString(), math.Clamp(net.ReadUInt(16), 1, 10000)
+	local tid, id, n = net.ReadString(), net.ReadString(), math.Clamp(net.ReadUInt(16), 1, 10000)
 	if Throttle(ply, "trade", 0.1) or not InLobby(ply) then return end
-	local prof = D.Get(ply)
-	n = math.min(n, D.StashCount(prof, id))
-	if n <= 0 then return end
-	D.StashAdd(prof, id, -n)
-	prof.money = prof.money + EXFIL.SellValue(id) * n
+	if tid ~= "" and not EXFIL.TraderByID[tid] then return end
+	local earned = EXFIL.SellTo(ply, tid ~= "" and tid or nil, id, n)
+	if earned <= 0 then EXFIL.Notify(ply, "Nobody here buys that") return end
 	D.Save(ply)
 	EXFIL.SendProfile(ply)
 end)
@@ -118,14 +110,10 @@ net.Receive("exfil_sellloot", function(_, ply)
 	local earned = 0
 	for id, n in pairs(table.Copy(prof.stash)) do
 		local it = EXFIL.Items[id]
-		if it and it.type == "loot" then
-			earned = earned + EXFIL.SellValue(id) * n
-			prof.stash[id] = nil
-		end
+		if it and it.type == "loot" then earned = earned + EXFIL.SellTo(ply, nil, id, n) end
 	end
-	prof.money = prof.money + earned
 	D.Save(ply)
-	EXFIL.Notify(ply, "Sold loot for $" .. earned)
+	EXFIL.Notify(ply, "Sold loot for $" .. earned .. ", each item to whoever paid most")
 	EXFIL.SendProfile(ply)
 end)
 
@@ -193,6 +181,14 @@ net.Receive("exfil_drop", function(_, ply)
 	local id = net.ReadString()
 	if Throttle(ply, "drop", 0.2) then return end
 	EXFIL.DropFromBackpack(ply, index, id)
+end)
+
+-- Inventory: load an ammo box, move a med to the pouch, or equip a gun from the backpack.
+net.Receive("exfil_useitem", function(_, ply)
+	local index = net.ReadUInt(8)
+	local id = net.ReadString()
+	if Throttle(ply, "useitem", 0.25) then return end
+	EXFIL.UseFromBackpack(ply, index, id)
 end)
 
 net.Receive("exfil_giveup", function(_, ply)

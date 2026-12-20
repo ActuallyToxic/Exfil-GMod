@@ -197,7 +197,7 @@ function GM:HUDPaint()
 		if view then DrawMedical(view) end
 
 		local inv = EXFIL.Inv or {}
-		Text(string.format("Backpack %d / %d", #(inv.backpack or {}), EXFIL.Config.BackpackSlots), "ExfilSmall",
+		Text(string.format("Backpack %d / %d", EXFIL.PackUsed(inv.backpack), EXFIL.Config.BackpackSlots), "ExfilSmall",
 			ScrW() - 24, ScrH() - 150, color_white, TEXT_ALIGN_RIGHT)
 
 		local extractEnd = ply:GetNW2Float("exfil_extract_end", 0)

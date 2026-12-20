@@ -31,8 +31,8 @@ local function Button(parent, text, onClick)
 	return b
 end
 
-local function TypeName(t)
-	return ({ weapon = "Weapon", ammo = "Ammo", med = "Medical", loot = "Loot" })[t] or t
+local function CatName(it)
+	return EXFIL.CategoryNames[it.cat] or it.type
 end
 
 -- ---------- tabs ----------
@@ -54,7 +54,7 @@ local function BuildHideout(parent)
 	end
 	Label(left, "How it works", "ExfilMid")
 	Label(left, "Pick your gear in Loadout. Everything you take into a raid is at risk: die and it's gone. "
-		.. "Reach a green extract beam to bring it all home, plus whatever you looted. Sell loot to the trader, buy better gear, repeat.")
+		.. "Reach a green extract beam to bring it all home, plus whatever you looted. Each trader in the Traders tab wants different things: sell loot to whoever needs it, buy better gear, repeat.")
 	Label(left, "Controls", "ExfilMid")
 	local use = string.upper(input.LookupBinding("+use") or "E")
 	Label(left, use .. "  pick up loot      " .. EXFIL.KeyName("inventory") .. "  inventory\n"
@@ -103,20 +103,33 @@ local function BuildStash(parent)
 	local p = vgui.Create("DPanel", parent)
 	p.Paint = nil
 
+	local info = vgui.Create("DLabel", p)
+	info:Dock(BOTTOM)
+	info:DockMargin(10, 0, 10, 4)
+	info:SetTall(22)
+	info:SetFont("ExfilSmall")
+	info:SetText("Selling here goes to whichever trader pays most. Visit the Traders tab to choose.")
+
 	local list = vgui.Create("DListView", p)
 	list:Dock(FILL)
 	list:DockMargin(8, 8, 8, 8)
 	list:SetMultiSelect(false)
 	list:AddColumn("Item")
-	list:AddColumn("Type"):SetFixedWidth(90)
+	list:AddColumn("Type"):SetFixedWidth(110)
 	list:AddColumn("Count"):SetFixedWidth(60)
-	list:AddColumn("Sells for (each)"):SetFixedWidth(120)
+	list:AddColumn("Best offer (each)"):SetFixedWidth(200)
 	local total = 0
 	for _, id in ipairs(EXFIL.SortedItemIds(function(it) return (prof.stash[it.id] or 0) > 0 end)) do
 		local it = EXFIL.Items[id]
-		local line = list:AddLine(it.name, TypeName(it.type), prof.stash[id], "$" .. EXFIL.SellValue(id))
+		local offer, tid = EXFIL.BestOffer(prof, id)
+		local t = EXFIL.TraderByID[tid or ""]
+		local line = list:AddLine(it.name, CatName(it), prof.stash[id], t and ("$" .. offer .. "  " .. t.name) or "nobody buys")
 		line.ItemID = id
 		if it.type == "loot" then total = total + EXFIL.SellValue(id) * prof.stash[id] end
+	end
+	list.OnRowSelected = function(_, _, line)
+		local it = EXFIL.Items[line.ItemID]
+		info:SetText(it.name .. ":  " .. (it.desc or CatName(it)))
 	end
 
 	local bar = vgui.Create("DPanel", p)
@@ -127,79 +140,185 @@ local function BuildStash(parent)
 		local _, line = list:GetSelectedLine()
 		return line and line.ItemID
 	end
+	local function Sell(id, n)
+		Send("exfil_sell", function() net.WriteString("") net.WriteString(id) net.WriteUInt(n, 16) end)
+	end
 	local b1 = vgui.Create("DButton", bar)
 	b1:Dock(LEFT) b1:SetWide(150) b1:DockMargin(8, 6, 4, 6)
 	b1:SetText("Sell 1")
 	b1.DoClick = function()
 		local id = Selected()
-		if id then Send("exfil_sell", function() net.WriteString(id) net.WriteUInt(1, 16) end) end
+		if id then Sell(id, 1) end
 	end
 	local b2 = vgui.Create("DButton", bar)
 	b2:Dock(LEFT) b2:SetWide(150) b2:DockMargin(4, 6, 4, 6)
 	b2:SetText("Sell all of these")
 	b2.DoClick = function()
 		local id = Selected()
-		if id then Send("exfil_sell", function() net.WriteString(id) net.WriteUInt(prof.stash[id] or 0, 16) end) end
+		if id then Sell(id, prof.stash[id] or 0) end
 	end
 	local b3 = vgui.Create("DButton", bar)
-	b3:Dock(RIGHT) b3:SetWide(220) b3:DockMargin(4, 6, 8, 6)
-	b3:SetText("Sell all loot (+$" .. total .. ")")
+	b3:Dock(RIGHT) b3:SetWide(240) b3:DockMargin(4, 6, 8, 6)
+	b3:SetText("Sell all loot (about $" .. total .. ")")
 	b3:SetEnabled(total > 0)
 	b3.DoClick = function() Send("exfil_sellloot") end
 	return p
 end
 
-local function BuildTrader(parent)
+-- The trader shown in the Traders tab (kept when the menu rebuilds).
+EXFIL.SelectedTrader = EXFIL.SelectedTrader or "sarge"
+
+local function Column(parent, title)
+	local c = vgui.Create("DPanel", parent)
+	c.Paint = nil
+	local l = vgui.Create("DLabel", c)
+	l:Dock(TOP)
+	l:DockMargin(8, 2, 8, 2)
+	l:SetFont("ExfilMid")
+	l:SetText(title)
+	l:SizeToContentsY()
+	return c
+end
+
+local function BuildTraders(parent)
 	local prof = EXFIL.Profile or { stash = {}, money = 0 }
+	local t = EXFIL.TraderByID[EXFIL.SelectedTrader] or EXFIL.Traders[1]
 	local p = vgui.Create("DPanel", parent)
 	p.Paint = nil
 
-	local desc = vgui.Create("DLabel", p)
-	desc:Dock(BOTTOM)
-	desc:DockMargin(10, 0, 10, 0)
-	desc:SetTall(40)
-	desc:SetWrap(true)
-	desc:SetFont("ExfilSmall")
-	desc:SetText("Money: $" .. (prof.money or 0) .. "    Select an item to see what it does.")
+	-- Left: who to trade with.
+	local side = vgui.Create("DPanel", p)
+	side:Dock(LEFT)
+	side:SetWide(190)
+	side:DockMargin(4, 4, 4, 4)
+	side.Paint = nil
+	for _, tr in ipairs(EXFIL.Traders) do
+		local b = vgui.Create("DButton", side)
+		b:Dock(TOP)
+		b:SetTall(54)
+		b:DockMargin(0, 0, 0, 6)
+		b:SetText("")
+		b.DoClick = function()
+			EXFIL.SelectedTrader = tr.id
+			EXFIL.OpenMenu("Traders")
+		end
+		b.Paint = function(self, w, h)
+			local on = tr.id == t.id
+			draw.RoundedBox(4, 0, 0, w, h, on and Color(70, 90, 120) or (self:IsHovered() and Color(55, 55, 62) or Color(38, 38, 44)))
+			draw.SimpleText(tr.name, "ExfilMid", 10, 8, color_white)
+			draw.SimpleText(tr.job, "ExfilSmall", 10, h - 8, Color(200, 200, 200), TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+		end
+	end
 
-	local bar = vgui.Create("DPanel", p)
-	bar:Dock(BOTTOM)
-	bar:SetTall(44)
-	bar.Paint = nil
+	local body = vgui.Create("DPanel", p)
+	body:Dock(FILL)
+	body.Paint = nil
 
-	local list = vgui.Create("DListView", p)
-	list:Dock(FILL)
-	list:DockMargin(8, 8, 8, 8)
-	list:SetMultiSelect(false)
-	list:AddColumn("Item")
-	list:AddColumn("Type"):SetFixedWidth(90)
-	list:AddColumn("Price"):SetFixedWidth(80)
-	list:AddColumn("You own"):SetFixedWidth(70)
-	for _, id in ipairs(EXFIL.SortedItemIds(function(it) return it.price ~= nil end)) do
+	local head = vgui.Create("DPanel", body)
+	head:Dock(TOP)
+	head:DockMargin(4, 4, 4, 4)
+	head:SetTall(t.note and 104 or 86)
+	head.Paint = function(_, w, h) draw.RoundedBox(4, 0, 0, w, h, Color(30, 30, 34)) end
+	local hl = Label(head, t.name .. ", " .. t.job .. ".  " .. t.blurb, "ExfilSmall")
+	local terms = Label(head, EXFIL.TraderTerms(t), "ExfilTiny", Color(255, 220, 120))
+	if t.note then Label(head, t.note, "ExfilTiny", Color(180, 200, 255)) end
+
+	local info = vgui.Create("DLabel", body)
+	info:Dock(BOTTOM)
+	info:DockMargin(8, 0, 8, 4)
+	info:SetTall(22)
+	info:SetFont("ExfilSmall")
+	info:SetText("Money: $" .. (prof.money or 0) .. "    Select an item to see what it does.")
+	local function Describe(id, extra)
 		local it = EXFIL.Items[id]
-		local line = list:AddLine(it.name, TypeName(it.type), "$" .. it.price, prof.stash[id] or 0)
-		line.ItemID = id
-	end
-	list.OnRowSelected = function(_, _, line)
-		local it = EXFIL.Items[line.ItemID]
-		local extra = it.desc or ""
-		if it.type == "weapon" then extra = "Slot: " .. it.slot .. ". Uses " .. EXFIL.ItemName(it.ammoItem) .. "." end
-		if it.type == "ammo" then extra = it.amount .. " rounds per box." end
-		desc:SetText("Money: $" .. (prof.money or 0) .. "    " .. extra)
+		local d = it.desc or ""
+		if it.type == "weapon" then d = "Slot: " .. it.slot .. ". Uses " .. EXFIL.ItemName(it.ammoItem) .. "." end
+		if it.type == "ammo" then d = it.amount .. " rounds per box." end
+		info:SetText("Money: $" .. (prof.money or 0) .. "    " .. it.name .. ": " .. d .. (extra or ""))
 	end
 
-	local function Buy(n)
-		local _, line = list:GetSelectedLine()
-		if line then Send("exfil_buy", function() net.WriteString(line.ItemID) net.WriteUInt(n, 8) end) end
+	-- Buy column
+	local buy = Column(body, "Buy from " .. t.name)
+	buy:Dock(LEFT)
+	buy:SetWide(370)
+	local buyList = vgui.Create("DListView", buy)
+	buyList:Dock(FILL)
+	buyList:DockMargin(8, 2, 4, 2)
+	buyList:SetMultiSelect(false)
+	buyList:AddColumn("Item")
+	buyList:AddColumn("Price"):SetFixedWidth(70)
+	buyList:AddColumn("Own"):SetFixedWidth(44)
+	local any = false
+	for _, id in ipairs(EXFIL.SortedItemIds(function(it) return EXFIL.TraderSells(prof, t, it.id) end)) do
+		any = true
+		local name = EXFIL.ItemName(id)
+		if t.stock then name = name .. "  (x" .. prof.magpie.items[id] .. ")" end
+		buyList:AddLine(name, "$" .. EXFIL.BuyPrice(id), prof.stash[id] or 0).ItemID = id
 	end
-	local b1 = vgui.Create("DButton", bar)
-	b1:Dock(LEFT) b1:SetWide(150) b1:DockMargin(8, 6, 4, 6)
-	b1:SetText("Buy 1")
-	b1.DoClick = function() Buy(1) end
-	local b5 = vgui.Create("DButton", bar)
-	b5:Dock(LEFT) b5:SetWide(150) b5:DockMargin(4, 6, 4, 6)
-	b5:SetText("Buy 5")
-	b5.DoClick = function() Buy(5) end
+	if not any then buyList:AddLine(t.stock and "Sold out until next raid" or "Nothing for sale yet", "", "") end
+	buyList.OnRowSelected = function(_, _, line) if line.ItemID then Describe(line.ItemID) end end
+	local buyBar = vgui.Create("DPanel", buy)
+	buyBar:Dock(BOTTOM)
+	buyBar:SetTall(40)
+	buyBar.Paint = nil
+	local function Buy(n)
+		local _, line = buyList:GetSelectedLine()
+		if line and line.ItemID then
+			Send("exfil_buy", function() net.WriteString(t.id) net.WriteString(line.ItemID) net.WriteUInt(n, 8) end)
+		end
+	end
+	for _, n in ipairs({ 1, 5 }) do
+		local b = vgui.Create("DButton", buyBar)
+		b:Dock(LEFT) b:SetWide(110) b:DockMargin(8, 4, 0, 4)
+		b:SetText("Buy " .. n)
+		b.DoClick = function() Buy(n) end
+	end
+
+	-- Sell column
+	local sell = Column(body, "Sell to " .. t.name)
+	sell:Dock(FILL)
+	local sellList = vgui.Create("DListView", sell)
+	sellList:Dock(FILL)
+	sellList:DockMargin(4, 2, 8, 2)
+	sellList:SetMultiSelect(false)
+	sellList:AddColumn("Item")
+	sellList:AddColumn("Have"):SetFixedWidth(44)
+	sellList:AddColumn("Pays (each)"):SetFixedWidth(110)
+	for _, id in ipairs(EXFIL.SortedItemIds(function(it) return (prof.stash[it.id] or 0) > 0 end)) do
+		local offer = EXFIL.Offer(prof, t.id, id, 1)
+		local line = sellList:AddLine(EXFIL.ItemName(id), prof.stash[id], offer and ("$" .. offer) or "won't buy")
+		line.ItemID = id
+		if not offer then
+			for _, col in pairs(line.Columns) do col:SetTextColor(Color(140, 140, 140)) end
+		end
+	end
+	sellList.OnRowSelected = function(_, _, line)
+		local id = line.ItemID
+		local offer = EXFIL.Offer(prof, t.id, id, 1)
+		local best, bestT = EXFIL.BestOffer(prof, id)
+		local extra = ""
+		if offer and EXFIL.SoldCount(prof, t.id, id) >= 1 then extra = "  (lower: you sold " .. t.name .. " a lot of these lately)" end
+		if bestT and bestT ~= t.id and best > (offer or 0) then extra = extra .. "  " .. EXFIL.TraderByID[bestT].name .. " pays $" .. best .. "." end
+		Describe(id, extra)
+	end
+	local sellBar = vgui.Create("DPanel", sell)
+	sellBar:Dock(BOTTOM)
+	sellBar:SetTall(40)
+	sellBar.Paint = nil
+	local function SellSel(all)
+		local _, line = sellList:GetSelectedLine()
+		if not line or not line.ItemID then return end
+		local n = all and (prof.stash[line.ItemID] or 0) or 1
+		Send("exfil_sell", function() net.WriteString(t.id) net.WriteString(line.ItemID) net.WriteUInt(n, 16) end)
+	end
+	local s1 = vgui.Create("DButton", sellBar)
+	s1:Dock(LEFT) s1:SetWide(110) s1:DockMargin(4, 4, 0, 4)
+	s1:SetText("Sell 1")
+	s1.DoClick = function() SellSel(false) end
+	local s2 = vgui.Create("DButton", sellBar)
+	s2:Dock(LEFT) s2:SetWide(130) s2:DockMargin(8, 4, 0, 4)
+	s2:SetText("Sell all of these")
+	s2.DoClick = function() SellSel(true) end
 	return p
 end
 
@@ -246,7 +365,7 @@ local function BuildLoadout(parent)
 			s:SetValue(math.min(store[id] or 0, prof.stash[id]))
 			s.OnValueChanged = function(_, v) store[id] = math.Round(v) end
 		end
-		if not any then Label(scroll, "You don't own any. Buy some from the trader.", "ExfilSmall", Color(180, 180, 180)) end
+		if not any then Label(scroll, "You don't own any. Buy some in the Traders tab.", "ExfilSmall", Color(180, 180, 180)) end
 	end
 	Sliders("ammo", "Ammo boxes", cfg.MaxAmmoBoxes, lo.ammo)
 	Sliders("med", "Medical supplies", cfg.MaxMedsPerType, lo.meds)
@@ -284,7 +403,7 @@ function EXFIL.OpenMenu(tab)
 	sheet:Dock(FILL)
 	sheet:AddSheet("Hideout", BuildHideout(sheet), "icon16/house.png")
 	sheet:AddSheet("Loadout", BuildLoadout(sheet), "icon16/bomb.png")
-	sheet:AddSheet("Trader", BuildTrader(sheet), "icon16/money.png")
+	sheet:AddSheet("Traders", BuildTraders(sheet), "icon16/money.png")
 	sheet:AddSheet("Stash", BuildStash(sheet), "icon16/box.png")
 	sheet:AddSheet("Controls", EXFIL.BuildKeysPanel(sheet), "icon16/keyboard.png")
 	if tab then sheet:SwitchToName(tab) end

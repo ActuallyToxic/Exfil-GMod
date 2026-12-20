@@ -5,6 +5,7 @@ AddCSLuaFile("shared.lua")
 AddCSLuaFile("sh_config.lua")
 AddCSLuaFile("sh_items.lua")
 AddCSLuaFile("sh_sandswep.lua")
+AddCSLuaFile("sh_traders.lua")
 AddCSLuaFile("sh_medical.lua")
 AddCSLuaFile("cl_hud.lua")
 AddCSLuaFile("cl_menu.lua")
@@ -15,6 +16,7 @@ AddCSLuaFile("cl_keys.lua")
 include("shared.lua")
 include("sv_data.lua")
 include("sv_net.lua")
+include("sv_economy.lua")
 include("sv_medical.lua")
 include("sv_raid.lua")
 include("sv_selftest.lua")
@@ -37,6 +39,7 @@ function GM:PlayerInitialSpawn(ply, transition)
 	ply.ExfilReady = false
 	timer.Simple(1, function()
 		if not IsValid(ply) then return end
+		if EXFIL.GetState() == EXFIL.STATE_LOBBY then EXFIL.CheckSalvage(ply) end
 		EXFIL.SendProfile(ply)
 		EXFIL.BroadcastLobby()
 		if EXFIL.GetState() ~= EXFIL.STATE_LOBBY then
@@ -103,8 +106,9 @@ function GM:PlayerNoClip(ply, desired)
 	return not desired or (EXFIL.GetState() == EXFIL.STATE_LOBBY and ply:IsAdmin())
 end
 
+-- Guns only come from Exfil (loadouts and loot), never from weapons lying on the map.
 function GM:PlayerCanPickupWeapon(ply, wep)
-	return EXFIL.InRaid(ply)
+	return EXFIL.InRaid(ply) and ply.ExfilGiving == true
 end
 
 function GM:PlayerCanPickupItem(ply, item)
@@ -185,6 +189,9 @@ function GM:OnNPCKilled(npc, attacker, inflictor)
 	if not npc.ExfilRaider then return end
 	local drops = { EXFIL.RollLoot() }
 	if math.random() < 0.5 then drops[#drops + 1] = EXFIL.RollLoot() end
+	-- Sometimes their own gun too (they never drop the real weapon entity).
+	local gun = npc.ExfilGun
+	if gun and EXFIL.Items[gun] and math.random() < EXFIL.Config.RaiderGunDrop then drops[#drops + 1] = gun end
 	EXFIL.DropItems(npc:GetPos() + Vector(0, 0, 20), drops)
 	if IsValid(attacker) and attacker:IsPlayer() then
 		local prof = EXFIL.Data.Get(attacker)

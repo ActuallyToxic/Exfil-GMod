@@ -31,7 +31,15 @@ EXFIL.Config = {
 
 	-- Economy
 	StartMoney = 750,
-	SellRatio = 0.5,            -- trader buys gear back at half price
+	WantRate = 0.70,           -- a trader who wants an item pays this share of its value
+	AcceptRate = 0.35,         -- one who only accepts it pays this share
+	SaturationStep = 0.05,     -- each one sold to a trader lowers their next offer by 5%...
+	SaturationFloor = 0.5,     -- ...down to half price
+	SaturationRecover = 0.25,  -- and a quarter of that recovers every raid
+	MagpieStock = 5,           -- items Magpie has for sale, restocked every raid
+	SalvageWorth = 400,        -- below this (money + stash) Magpie hands out a free salvage kit
+	SalvageKit = { weapon_pistol = 1, ammo_pistol = 2, bandage = 3, tourniquet = 1 },
+	RaiderGunDrop = 0.3,       -- chance a killed raider drops their gun
 	StartStash = {
 		weapon_pistol = 1, weapon_smg1 = 1,
 		ammo_pistol = 4, ammo_smg = 2,

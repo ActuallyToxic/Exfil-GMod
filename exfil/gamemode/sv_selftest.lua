@@ -30,6 +30,45 @@ function EXFIL.SelfTest()
 	EXFIL.Data.Get(ply).loadout = table.Copy(EXFIL.Config.StartLoadout)
 	local smgBefore = EXFIL.Data.StashCount(EXFIL.Data.Get(ply), "weapon_smg1")
 
+	-- Economy: traders pay by what they want, saturation, buying, Magpie, salvage kit
+	do
+		local prof = EXFIL.Data.Get(ply)
+		local cfgE = EXFIL.Config
+		prof.money, prof.sold = 1000, {}
+		prof.stash.wires, prof.stash.gold_watch = 3, 1
+		local wireWant = math.floor(EXFIL.Value("wires") * cfgE.WantRate)
+		check(EXFIL.Offer(prof, "ines", "wires", 1) == wireWant, "Ines wants copper wire: $" .. wireWant)
+		check(EXFIL.Offer(prof, "doc", "wires", 1) == nil, "Doc refuses copper wire")
+		check(EXFIL.Offer(prof, "magpie", "wires", 1) == math.floor(EXFIL.Value("wires") * cfgE.AcceptRate), "Magpie takes anything, cheaply")
+		local _, best = EXFIL.BestOffer(prof, "gold_watch")
+		check(best == "magpie", "valuables sell best to Magpie")
+		check(EXFIL.SellTo(ply, "ines", "wires", 1) == wireWant and prof.money == 1000 + wireWant, "sold a wire to Ines")
+		check(EXFIL.Offer(prof, "ines", "wires", 1) < wireWant, "selling more of the same lowers the offer")
+		check(EXFIL.SellTo(ply, "doc", "wires", 1) == 0 and prof.stash.wires == 2, "Doc won't buy it, nothing changes")
+		EXFIL.RecoverSaturation(prof)
+		check(math.abs(EXFIL.SoldCount(prof, "ines", "wires") - 0.75) < 0.001, "saturation recovers between raids")
+		local money = prof.money
+		check(EXFIL.BuyFrom(ply, "doc", "bandage", 2) and prof.money == money - EXFIL.BuyPrice("bandage") * 2, "bought bandages from Doc")
+		check(not EXFIL.BuyFrom(ply, "doc", "weapon_smg1", 1), "Doc doesn't sell guns")
+		local stock = EXFIL.MagpieStock(prof)
+		local sid = next(stock)
+		check(sid ~= nil and table.Count(stock) == cfgE.MagpieStock, "Magpie has " .. table.Count(stock) .. " items in stock")
+		prof.money = 100000
+		check(EXFIL.BuyFrom(ply, "magpie", sid, 1) and not EXFIL.BuyFrom(ply, "magpie", sid, 1), "Magpie's stock runs out")
+		for id in pairs(EXFIL.Items) do
+			local sell = EXFIL.Items[id].price and EXFIL.BuyPrice(id)
+			if sell and EXFIL.SellValue(id) >= sell then check(false, "no trader buys above a sell price: " .. id) end
+		end
+		local keep = { stash = prof.stash, money = prof.money, loadout = prof.loadout }
+		prof.stash, prof.money = {}, 0
+		check(EXFIL.CheckSalvage(ply) and EXFIL.Data.StashCount(prof, "weapon_pistol") == 1, "broke player gets a salvage kit")
+		check(not EXFIL.CheckSalvage(ply), "only one salvage kit per raid")
+		prof.stash, prof.money, prof.loadout = keep.stash, keep.money, keep.loadout
+		prof.stash = table.Copy(EXFIL.Config.StartStash)
+		prof.loadout = table.Copy(EXFIL.Config.StartLoadout)
+		prof.salvageRaid = nil
+	end
+
 	-- Deploy
 	EXFIL.StartRaid()
 	check(EXFIL.GetState() == EXFIL.STATE_RAID, "raid started")
@@ -119,6 +158,40 @@ function EXFIL.SelfTest()
 	ply.ExfilAction.finish = CurTime() - 1
 	M.ThinkAction(ply)
 	check(#s.wounds.torso == 0 and ply.ExfilRaid.meds.bandage == 1, "timed treatment applied and used a bandage")
+
+	-- Carry limits: a second long gun goes in the backpack (3 slots), ammo boxes take a slot
+	do
+		local raid = ply.ExfilRaid
+		local keepPack = raid.backpack
+		raid.backpack = {}
+		local sg = EXFIL.SpawnLoot("weapon_shotgun", ply:GetPos() + Vector(40, 0, 0))
+		EXFIL.PickUp(ply, sg)
+		check(not ply:HasWeapon("weapon_shotgun") and raid.backpack[1] == "weapon_shotgun" and EXFIL.PackUsed(raid.backpack) == 3,
+			"a found long gun goes in the backpack and takes 3 slots")
+		check(EXFIL.UseFromBackpack(ply, 1, "weapon_shotgun") and ply:HasWeapon("weapon_shotgun") and not ply:HasWeapon("weapon_smg1")
+			and raid.backpack[1] == "weapon_smg1", "equipping it swaps with the SMG")
+		local box = EXFIL.SpawnLoot("ammo_buckshot", ply:GetPos() + Vector(40, 0, 0))
+		EXFIL.PickUp(ply, box)
+		check(raid.backpack[2] == "ammo_buckshot" and EXFIL.PackUsed(raid.backpack) == 4, "found ammo goes in the backpack")
+		local before = ply:GetAmmoCount("Buckshot") + ply:GetWeapon("weapon_shotgun"):Clip1()
+		EXFIL.UseFromBackpack(ply, 2, "ammo_buckshot")
+		local after = ply:GetAmmoCount("Buckshot") + ply:GetWeapon("weapon_shotgun"):Clip1()
+		check(after == before + EXFIL.Items.ammo_buckshot.amount and #raid.backpack == 1, "loading the box adds its rounds")
+		local med = EXFIL.SpawnLoot("splint", ply:GetPos() + Vector(40, 0, 0))
+		local splints = raid.meds.splint or 0
+		EXFIL.PickUp(ply, med)
+		check((raid.meds.splint or 0) == splints + 1, "a found med goes straight into the pouch")
+		for _ = 1, 4 do raid.backpack[#raid.backpack + 1] = "weapon_ar2" end   -- 3 + 12 = 15 of 16 slots
+		local full = EXFIL.SpawnLoot("weapon_crossbow", ply:GetPos() + Vector(40, 0, 0))
+		EXFIL.PickUp(ply, full)
+		check(IsValid(full) and not full.ExfilTaken, "no room for a long gun in a nearly full backpack")
+		if IsValid(full) then full:Remove() end
+		local scrap = EXFIL.SpawnLoot("scrap", ply:GetPos() + Vector(40, 0, 0))
+		EXFIL.PickUp(ply, scrap)
+		check(raid.backpack[#raid.backpack] == "scrap", "but a 1-slot item still fits")
+		for i = #raid.backpack, 1, -1 do if raid.backpack[i] == "weapon_ar2" then table.remove(raid.backpack, i) end end
+		for _, id in ipairs(keepPack) do raid.backpack[#raid.backpack + 1] = id end
+	end
 
 	-- Extract with everything
 	EXFIL.Extract(ply)
