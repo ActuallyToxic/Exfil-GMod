@@ -233,6 +233,12 @@ local function SaveGear(ply)
 			if n > 0 then saved.ammo[it.ammo] = n end
 		end
 	end
+	-- Spare mags held by a gun (Sandstorm SWEPs) are kept as reserve ammo while down.
+	for _, w in ipairs(ply:GetWeapons()) do
+		local spare = EXFIL.SpareRounds(w)
+		local name = spare > 0 and game.GetAmmoName(w:GetPrimaryAmmoType())
+		if name then saved.ammo[name] = (saved.ammo[name] or 0) + spare end
+	end
 	return saved
 end
 
@@ -300,7 +306,7 @@ function M.Wake(ply)
 	ply:StripWeapons()
 	ply:StripAmmo()
 	for _, w in ipairs(saved.weapons) do
-		local wep = ply:Give(w.class, true)
+		local wep = EXFIL.GiveGun(ply, w.class)
 		if IsValid(wep) and w.clip and w.clip >= 0 then wep:SetClip1(w.clip) end
 	end
 	for ammoType, n in pairs(saved.ammo) do
