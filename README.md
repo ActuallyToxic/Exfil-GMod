@@ -44,3 +44,8 @@ Everything else is in `exfil/gamemode/sh_config.lua`.
 Run `exfil_selftest` in the server console (host or superadmin). It runs a whole raid,
 loot pickup, the medical system and extraction, prints `EXFIL-TEST` lines, and restores
 your profile afterwards.
+
+## Contributors
+
+- [ActuallyToxic](https://github.com/ActuallyToxic)
+- [Abtrifunyun](https://github.com/Abtrifunyun)
