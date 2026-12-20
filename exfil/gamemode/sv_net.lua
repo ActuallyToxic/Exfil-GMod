@@ -190,8 +190,9 @@ end)
 
 net.Receive("exfil_drop", function(_, ply)
 	local index = net.ReadUInt(8)
+	local id = net.ReadString()
 	if Throttle(ply, "drop", 0.2) then return end
-	EXFIL.DropFromBackpack(ply, index)
+	EXFIL.DropFromBackpack(ply, index, id)
 end)
 
 net.Receive("exfil_giveup", function(_, ply)
