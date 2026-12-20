@@ -273,6 +273,13 @@ function EXFIL.OpenMenu(tab)
 	frame:SetDeleteOnClose(true)
 	frame:MakePopup()
 
+	local close = vgui.Create("DButton", frame)
+	close:Dock(BOTTOM)
+	close:SetTall(34)
+	close:DockMargin(0, 6, 0, 0)
+	close:SetText("Close  (" .. EXFIL.KeyName("hideout") .. " or Esc)")
+	close.DoClick = function() EXFIL.CloseMenu() end
+
 	sheet = vgui.Create("DPropertySheet", frame)
 	sheet:Dock(FILL)
 	sheet:AddSheet("Hideout", BuildHideout(sheet), "icon16/house.png")
@@ -285,6 +292,10 @@ end
 
 function EXFIL.CloseMenu()
 	if IsValid(frame) then frame:Remove() end
+end
+
+function EXFIL.MenuOpen()
+	return IsValid(frame)
 end
 
 function EXFIL.ToggleMenu()

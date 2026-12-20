@@ -21,6 +21,10 @@ function EXFIL.CloseMedMenu()
 	if IsValid(frame) then frame:Remove() end
 end
 
+function EXFIL.MedMenuOpen()
+	return IsValid(frame)
+end
+
 function EXFIL.ToggleMedMenu()
 	if IsValid(frame) then
 		frame:Remove()
@@ -59,7 +63,14 @@ function EXFIL.ToggleMedMenu()
 	info:SetWrap(true)
 	info:SetFont("ExfilSmall")
 	info:DockMargin(8, 4, 8, 4)
-	info:SetText("Pick a body part on the left, then a supply on the right.")
+	info:SetText("Pick a body part on the left, then a supply on the right.  " .. EXFIL.KeyName("treat") .. " or Esc closes.")
+
+	local close = vgui.Create("DButton", frame)
+	close:Dock(BOTTOM)
+	close:SetTall(30)
+	close:DockMargin(8, 0, 8, 4)
+	close:SetText("Close  (" .. EXFIL.KeyName("treat") .. " or Esc)")
+	close.DoClick = function() frame:Remove() end
 
 	local left = vgui.Create("DPanel", frame)
 	left:Dock(LEFT)

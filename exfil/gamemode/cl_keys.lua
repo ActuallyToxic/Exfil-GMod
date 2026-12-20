@@ -86,6 +86,26 @@ local function Typing()
 	return IsValid(f) and f:GetClassName() == "TextEntry"
 end
 
+-- The hideout key is read in the Think hook below; swallow GMod's F1 bind so nothing else reacts to it.
+hook.Add("PlayerBindPress", "exfil_binds", function(ply, bind, pressed)
+	if bind == "gm_showhelp" then return true end
+end)
+
+-- Esc closes an open Exfil window instead of opening GMod's pause menu.
+hook.Add("OnPauseMenuShow", "exfil_esc_closes_menus", function()
+	if EXFIL.CapturingKey then
+		if EXFIL.CancelKeyCapture then EXFIL.CancelKeyCapture() end
+		return false
+	end
+	if EXFIL.MenuOpen() or EXFIL.MedMenuOpen() or EXFIL.InventoryOpen() or EXFIL.KeysOpen() then
+		EXFIL.CloseMenu()
+		EXFIL.CloseMedMenu()
+		EXFIL.CloseInventory()
+		EXFIL.CloseKeys()
+		return false
+	end
+end)
+
 local keyWas = {}
 hook.Add("Think", "exfil_keys", function()
 	local quiet = EXFIL.CapturingKey or CurTime() < (EXFIL.KeyQuietUntil or 0)
@@ -243,6 +263,10 @@ function EXFIL.BuildKeysPanel(parent)
 		status:SetText("All keys reset to defaults.")
 	end
 
+	EXFIL.CancelKeyCapture = function()
+		StopCapture()
+		if IsValid(status) then status:SetText("") end
+	end
 	p.OnRemove = StopCapture
 	return p
 end
@@ -256,7 +280,23 @@ function EXFIL.OpenKeys()
 	keysFrame:SetTitle("EXFIL  -  Controls")
 	keysFrame:SetDeleteOnClose(true)
 	keysFrame:MakePopup()
+
+	local close = vgui.Create("DButton", keysFrame)
+	close:Dock(BOTTOM)
+	close:SetTall(30)
+	close:DockMargin(0, 4, 0, 0)
+	close:SetText("Close  (Esc)")
+	close.DoClick = function() keysFrame:Remove() end
+
 	EXFIL.BuildKeysPanel(keysFrame):Dock(FILL)
+end
+
+function EXFIL.CloseKeys()
+	if IsValid(keysFrame) then keysFrame:Remove() end
+end
+
+function EXFIL.KeysOpen()
+	return IsValid(keysFrame)
 end
 
 concommand.Add("exfil_keys", function() EXFIL.OpenKeys() end)

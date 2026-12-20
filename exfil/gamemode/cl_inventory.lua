@@ -209,6 +209,10 @@ function EXFIL.CloseInventory()
 	if IsValid(frame) then frame:Remove() end
 end
 
+function EXFIL.InventoryOpen()
+	return IsValid(frame)
+end
+
 function EXFIL.OpenInventory()
 	EXFIL.CloseInventory()
 	local me = LocalPlayer()
@@ -239,6 +243,13 @@ function EXFIL.OpenInventory()
 	info:SetFont("ExfilSmall")
 	info:SetText("Hover an item for details.")
 	frame.Info = info
+
+	local close = vgui.Create("DButton", frame)
+	close:Dock(BOTTOM)
+	close:SetTall(30)
+	close:DockMargin(8, 0, 8, 4)
+	close:SetText("Close  (" .. EXFIL.KeyName("inventory") .. " or Esc)")
+	close.DoClick = function() frame:Remove() end
 
 	frame.Body = vgui.Create("DPanel", frame)
 	frame.Body:Dock(FILL)
